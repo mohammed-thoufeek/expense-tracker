@@ -68,6 +68,12 @@ svg{display:block}
 .mini-clear:hover{background:rgba(251,113,133,.22);box-shadow:0 4px 14px -6px rgba(251,113,133,.5)}
 .mini-clear:active{transform:scale(.96)}
 .mini-clear .ic{width:13px;height:13px}
+.mini-push{display:inline-flex;align-items:center;gap:6px;color:#fbbf24;border-radius:999px;padding:8px 12px;
+  font-size:12.5px;font-weight:700;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.38);
+  transition:background .2s,transform .2s,box-shadow .2s;position:relative;overflow:hidden}
+.mini-push:hover{background:rgba(251,191,36,.22);box-shadow:0 4px 14px -6px rgba(251,191,36,.5)}
+.mini-push:active{transform:scale(.96)}
+.mini-push .ic{width:13px;height:13px}
 .head-actions{display:flex;align-items:center;gap:8px}
 .btn-primary{flex:1;color:#fff;border-radius:14px;padding:12px;font-weight:750;font-size:14px;
   background:linear-gradient(135deg,#7c3aed,#4f46e5);box-shadow:0 8px 22px -8px rgba(99,70,230,.6);
@@ -189,8 +195,6 @@ svg{display:block}
 .deck-back .pay-pill{align-self:flex-start;margin-top:min(5px,1.1vw);padding:min(5px,1.1vw) min(12px,2.7vw);font-size:min(10.5px,2.35vw);gap:min(6px,1.35vw);
   box-shadow:0 4px 16px -6px rgba(16,185,129,.55)}
 .deck-back .pay-pill:hover{transform:translateY(-1px)}
-.deck-back .pay-line{align-self:flex-start;margin-top:min(5px,1.1vw);gap:min(6px,1.35vw)}
-.deck-back .pay-line .pay-pill{margin-top:0}
 .deck-back .paid-line,.deck-back .paid-state{align-self:flex-start;margin-top:min(5px,1.1vw)}
 .deck-back .paid-line .undo-pill{margin-top:0}
 .deck-back .paid-state{font-size:min(10.5px,2.35vw)}
@@ -201,6 +205,13 @@ svg{display:block}
 .db-up .month-amt{font-size:min(13.5px,3vw)}
 .db-up-btns{display:flex;align-items:center;gap:min(5px,1.1vw);flex:none}
 .db-up .month-add{width:22px;height:22px}
+.db-push{display:inline-flex;align-items:center;gap:min(4px,.9vw);padding:min(4px,.9vw) min(8px,1.8vw);border-radius:999px;
+  font-size:min(9px,2vw);font-weight:800;letter-spacing:.5px;text-transform:uppercase;line-height:1;
+  color:#fbbf24;background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.42);cursor:pointer;
+  transition:background .2s,transform .15s}
+.db-push .ic{width:min(11px,2.4vw);height:min(11px,2.4vw)}
+.db-push:hover{background:rgba(251,191,36,.24)}
+.db-push:active{transform:scale(.94)}
 .db-mini{width:22px;height:22px;border-radius:8px;flex:none;background:rgba(255,255,255,.06)}
 .db-mini .ic{width:12px;height:12px}
 .db-row{display:flex;gap:min(8px,1.8vw);margin-top:min(8px,1.8vw)}
@@ -291,6 +302,8 @@ svg{display:block}
 .later-toggle:active{transform:scale(.93)}
 .later-toggle.on{color:#c4b5fd;background:rgba(139,92,246,.2);border-color:rgba(167,139,250,.55)}
 .rows .row.is-later .row-name{color:#9a9ab6}
+.later-tag{flex:none;padding:2px 7px;border-radius:999px;font-size:8.5px;font-weight:800;letter-spacing:.7px;
+  text-transform:uppercase;color:#c4b5fd;background:rgba(139,92,246,.16);border:1px solid rgba(167,139,250,.4)}
 .later-sum{font-size:10.5px;font-weight:800;letter-spacing:.7px;color:#a78bfa;font-variant-numeric:tabular-nums}
 @media (max-width:400px){.later-toggle span{display:none}}
 .icon-btn{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#62627e;transition:color .2s,background .2s,transform .15s}
@@ -340,8 +353,6 @@ svg{display:block}
 .card-actions{display:flex;flex-direction:column;gap:4px}
 
 /* mark as paid */
-.pay-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:7px}
-.pay-line .pay-pill{margin-top:0}
 .pay-pill{display:inline-flex;align-items:center;gap:5px;margin-top:7px;padding:5px 11px;border-radius:999px;
   font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;cursor:pointer;
   color:#4ade9c;background:linear-gradient(135deg,rgba(52,211,153,.22),rgba(52,211,153,.07));
@@ -368,6 +379,7 @@ svg{display:block}
   background:linear-gradient(135deg,#7c3aed,#4f46e5);box-shadow:0 3px 10px -3px rgba(124,58,237,.6);
   transition:transform .2s,filter .2s}
 .month-add:hover{filter:brightness(1.18)}
+.month-add.month-push{background:linear-gradient(135deg,#d97706,#f59e0b);box-shadow:0 3px 10px -3px rgba(245,158,11,.6)}
 .month-add:active{transform:scale(.86)}
 .month-add .ic{width:10px;height:10px}
 .m-total{display:flex;align-items:center;justify-content:space-between;padding:10px 2px 0;margin-top:8px;border-top:1px solid var(--line)}

@@ -44,7 +44,7 @@ function loadState() {
     // migration: one shared "Paid" amount for the Spends tab
     // (an earlier build tracked a paid amount on each spend — roll those into the total)
     if (!Array.isArray(s.spends)) s.spends = [];
-    // migration: a spend can be set aside with the Later toggle
+    // migration: a spend can carry a "Later" mark (it stays in the ledger)
     s.spends.forEach(sp => { sp.later = !!sp.later; });
     // migration: "Saved for Later" is its own pot, separate from Saved
     if (typeof s.savedLater !== "number") s.savedLater = 0;
@@ -60,8 +60,8 @@ function loadState() {
 
 const state = loadState();
 const save = () => {
-  /* keep Paid within 0..all spends — not just the active ones, so setting a
-     spend aside for later never silently shrinks what you've already paid */
+  /* keep Paid within 0..all spends — Later is only a mark, so marked
+     spends still count toward the total you've paid against */
   const all = state.spends.reduce((a, s) => a + (s.amount || 0), 0);
   state.spendPaid = clamp(state.spendPaid || 0, 0, all);
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { console.warn("Save failed", e); }
@@ -72,13 +72,10 @@ let paidFlashId = null;   // card that was just marked as paid → green flash
 
 /* ---------- sums ---------- */
 /* Spends ledger: Total Spend − Paid = Pending (one shared Paid amount).
-   Spends marked "Later" are set aside: they leave the ledger and join
-   the Saved for Later pot until they're toggled back. */
-const activeSpends  = () => state.spends.filter(s => !s.later);
+   "Later" is just a mark on a spend — it stays in the list and in the totals. */
 const laterSpends   = () => state.spends.filter(s => s.later);
 const laterTotal    = () => laterSpends().reduce((a, s) => a + (s.amount || 0), 0);
-const savedLaterAll = () => (state.savedLater || 0) + laterTotal();
-const spendTotal   = () => activeSpends().reduce((a, s) => a + (s.amount || 0), 0);
+const spendTotal   = () => state.spends.reduce((a, s) => a + (s.amount || 0), 0);
 const spendPaid    = () => clamp(state.spendPaid || 0, 0, spendTotal());
 const spendPending = () => spendTotal() - spendPaid();
 function sums() {
@@ -108,27 +105,15 @@ const cardMonth     = c => (c.monthItems || []).reduce((a, m) => a + m.amount, 0
 const monthTotalAll = () => state.cards.reduce((a, c) => a + cardMonth(c), 0);
 const flashCls = id => (id === flashId ? " row-flash" : id === paidFlashId ? " row-paid" : "");
 
-/* undo a card payment — restores the due that was paid and the upcoming bill
-   that was rolled over into the new bill */
+/* undo a card payment (restores the due) */
 function undoCard(id) {
   const c = state.cards.find(x => x.id === id);
-  if (!c) return;
-  const snap = c.undoPayment;
-  if (snap) {
-    c.amount = snap.amount;
-    c.paidAmt = snap.paidAmt;
-    c.monthItems = Array.isArray(snap.monthItems) ? snap.monthItems : [];
-    delete c.undoPayment;
-  } else if (c.paidAmt > 0) {
-    c.amount = c.paidAmt;
-    c.paidAmt = 0;
-  } else return;
+  if (!c || !(c.paidAmt > 0)) return;
+  c.amount = c.paidAmt;
+  c.paidAmt = 0;
   flashId = c.id;
   save(); render(); toast("Payment undone \u2014 due restored");
 }
-
-/* any later change to a card's bill state invalidates the payment-undo snapshot */
-const clearPayUndo = c => { if (c && c.undoPayment) delete c.undoPayment; };
 
 /* ---------- row builders ---------- */
 function spendRows(spends, { icons = false, drag = false, empty = "No spends yet \u2014 add your first one" } = {}) {
@@ -139,22 +124,18 @@ function spendRows(spends, { icons = false, drag = false, empty = "No spends yet
       ${drag ? `<button type="button" class="drag-handle" data-drag="spend" data-id="${s.id}" aria-label="Drag to reorder" title="Drag to reorder">${ICON.grip}</button>` : icons ? `<span class="drag-spacer" aria-hidden="true"></span>` : ""}
       <div class="row-main">
         <span class="row-name">${esc(s.name)}</span>
+        ${s.later && !icons ? `<span class="later-tag">Later</span>` : ""}
       </div>
       <strong class="amt">${fmt(s.amount)}</strong>
       ${icons ? `
       <button class="later-toggle${s.later ? " on" : ""}" data-action="toggle-later" data-id="${s.id}"
-        aria-pressed="${s.later ? "true" : "false"}" title="${s.later ? "Move back to spends" : "Save for later"}">
+        aria-pressed="${s.later ? "true" : "false"}" title="${s.later ? "Remove the Later mark" : "Mark this spend as Later"}">
         ${ICON.clock}<span>Later</span>
       </button>
       <button class="icon-btn" data-action="edit-spend" data-id="${s.id}" aria-label="Edit spend">${ICON.pencil}</button>
       <button class="icon-btn danger" data-action="del-spend" data-id="${s.id}" aria-label="Delete spend">${ICON.trash}</button>` : ""}
     </div>`).join("");
 }
-
-/* "undo last payment" — only when we still have the snapshot taken by pay-card */
-const undoPayBtn = c => c.undoPayment
-  ? `<button class="undo-pill" data-action="undo-card" data-id="${c.id}" title="Undo last payment">${ICON.undo} Undo</button>`
-  : "";
 
 function cardRows({ mini = false } = {}) {
   if (!state.cards.length) return `<div class="empty">No cards yet</div>`;
@@ -170,7 +151,7 @@ function cardRows({ mini = false } = {}) {
         <span class="due">Bill to pay</span>
         <em data-num="${c.amount}" data-key="card-${c.id}">${fmt(c.amount)}</em>
         ${c.amount > 0
-          ? `<div class="pay-line"><button class="pay-pill" data-action="pay-card" data-id="${c.id}">${ICON.check} Mark as paid</button>${undoPayBtn(c)}</div>`
+          ? `<button class="pay-pill" data-action="pay-card" data-id="${c.id}">${ICON.check} Mark as paid</button>`
           : c.paidAmt > 0
             ? `<span class="paid-line"><span class="paid-state">${ICON.check} Fully paid</span>
                <button class="undo-pill" data-action="undo-card" data-id="${c.id}" title="Undo — restore the due">${ICON.undo} Undo</button></span>`
@@ -179,6 +160,7 @@ function cardRows({ mini = false } = {}) {
           <span class="m-lbl">Upcoming bill</span>
           <b class="month-amt" data-action="month-list" data-id="${c.id}" data-num="${cardMonth(c)}" data-key="cardm-${c.id}" title="Tap to view &amp; edit">${fmt(cardMonth(c))}</b>
           <button class="month-add" data-action="month-add" data-id="${c.id}" aria-label="Add to upcoming bill" title="Add to upcoming bill">${ICON.plus}</button>
+          ${cardMonth(c) > 0 ? `<button class="month-add month-push" data-action="push-bill" data-id="${c.id}" aria-label="Push upcoming bill to bill" title="Push upcoming bill to bill">${ICON.arrowUp}</button>` : ""}
         </div>
       </div>
       <div class="card-actions">
@@ -227,7 +209,8 @@ const VIEWS = {
     const total = cardTotalEver(), paid = cardPaidTotal();
     const { saved, pending } = sums();
     const upcoming = monthTotalAll();
-    const savedLater = savedLaterAll();
+    const savedLater = state.savedLater || 0;
+    const later = laterSpends();
     const rem = total - paid - saved - pending;
     return `<div class="page">
       <header class="page-head"><h1>Dashboard</h1><p>Your money at a glance</p></header>
@@ -259,9 +242,17 @@ const VIEWS = {
 
       <section class="panel">
         <div class="panel-head"><h2>Spends</h2></div>
-        <div class="rows">${spendRows(activeSpends(), {
-          empty: laterSpends().length ? "Nothing active \u2014 everything is saved for later" : undefined })}</div>
+        <div class="rows">${spendRows(state.spends)}</div>
       </section>
+
+      ${later.length ? `
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Later Spends</h2>
+          <span class="later-sum">${later.length} &middot; ${fmt(laterTotal())}</span>
+        </div>
+        <div class="rows">${spendRows(later)}</div>
+      </section>` : ""}
 
       <section class="panel">
         <div class="panel-head"><h2>Cards</h2></div>
@@ -272,7 +263,6 @@ const VIEWS = {
 
   spends() {
     const total = spendTotal(), paid = spendPaid(), pending = spendPending();
-    const active = activeSpends(), later = laterSpends();
     return `<div class="page">
       <header class="page-head"><h1>Spends</h1><p>Every expense, one by one</p></header>
 
@@ -295,7 +285,7 @@ const VIEWS = {
           </div>
         </div>
         <p class="note">Enter how much you've paid &middot; Total Spend &minus; Paid = Pending<br>
-          Tap <b>Later</b> to set a spend aside &mdash; it leaves this ledger and joins Saved for Later.</p>
+          Tap <b>Later</b> to mark a spend you want to come back to &mdash; it stays in the list.</p>
       </section>
 
       <section class="panel">
@@ -305,18 +295,8 @@ const VIEWS = {
             <button class="mini-add" data-action="add-spend">${ICON.plus} Add</button>
           </div>
         </div>
-        <div class="rows">${spendRows(active, { icons: true, drag: true,
-          empty: later.length ? "Nothing left here \u2014 everything is saved for later" : undefined })}</div>
+        <div class="rows">${spendRows(state.spends, { icons: true, drag: true })}</div>
       </section>
-
-      ${later.length ? `
-      <section class="panel">
-        <div class="panel-head">
-          <h2>For later</h2>
-          <span class="later-sum">${later.length} &middot; ${fmt(laterTotal())}</span>
-        </div>
-        <div class="rows">${spendRows(later, { icons: true, empty: "Nothing saved for later" })}</div>
-      </section>` : ""}
     </div>`;
   },
 
@@ -357,7 +337,7 @@ const VIEWS = {
                   <em class="db-amt" data-num="${c.amount}" data-key="deck-${c.id}">${fmt(c.amount)}</em>
                 </div>
                 ${c.amount > 0
-                  ? `<div class="pay-line"><button class="pay-pill" data-action="pay-card" data-id="${c.id}">${ICON.check} Mark as paid</button>${undoPayBtn(c)}</div>`
+                  ? `<button class="pay-pill" data-action="pay-card" data-id="${c.id}">${ICON.check} Mark as paid</button>`
                   : c.paidAmt > 0
                     ? `<span class="paid-line"><span class="paid-state">${ICON.check} Fully paid</span>
                        <button class="undo-pill" data-action="undo-card" data-id="${c.id}">${ICON.undo} Undo</button></span>`
@@ -368,6 +348,7 @@ const VIEWS = {
                     <b class="month-amt" data-action="month-list" data-id="${c.id}" data-num="${cardMonth(c)}" data-key="deckm-${c.id}">${fmt(cardMonth(c))}</b>
                   </div>
                   <div class="db-up-btns">
+                    ${cardMonth(c) > 0 ? `<button class="db-push" data-action="push-bill" data-id="${c.id}" aria-label="Push upcoming bill to bill" title="Push to bill">${ICON.arrowUp}<span>Push</span></button>` : ""}
                     <button class="month-add" data-action="month-add" data-id="${c.id}" aria-label="Add to upcoming bill" title="Add to upcoming bill">${ICON.plus}</button>
                     <button class="icon-btn db-mini" data-action="edit-upcoming" data-id="${c.id}" aria-label="Edit upcoming bill" title="Edit total">${ICON.pencil}</button>
                   </div>
@@ -591,15 +572,12 @@ function formSaved() {
 }
 
 function formSavedLater() {
-  const deferred = laterTotal();              // spends marked Later
   openForm("Saved for Later",
-    [{ name: "v", label: "Total set aside", type: "number", step: "0.01", value: savedLaterAll(), required: true }],
+    [{ name: "v", label: "Amount set aside", type: "number", step: "0.01", value: state.savedLater || 0, required: true }],
     "Save", (d, close) => {
       const n = parseAmount(d.v);
       if (isNaN(n)) return alert("Enter a valid amount");
-      /* the field edits the whole pot; spends marked Later already make up part of it */
-      state.savedLater = Math.max(0, n - deferred);
-      save(); render(); toast("Saved for later updated"); close();
+      state.savedLater = Math.max(0, n); save(); render(); toast("Saved for later updated"); close();
     });
 }
 
@@ -641,7 +619,6 @@ function formCard(id) {
     if (editing) {
       editing.name = d.name.trim();
       editing.amount = amount;
-      clearPayUndo(editing);
       editing.art = artFor(editing.name);
       flashId = editing.id;
     } else {
@@ -685,7 +662,6 @@ function formMonthSpend(id) {
     if (isNaN(amount)) return alert("Enter a valid amount");
     if (!Array.isArray(c.monthItems)) c.monthItems = [];
     c.monthItems.push({ id: uid(), name: (d.name || "").trim(), amount, created: Date.now() });
-    clearPayUndo(c);
     flashId = c.id;
     save(); render(); close();
     toast(`${fmt(amount)} added to ${c.name} \u00B7 upcoming bill`);
@@ -720,6 +696,7 @@ function openMonthModal(id) {
         </div>
         <div class="modal-actions">
           <button type="button" class="btn-ghost" data-close="1">Done</button>
+          ${cardMonth(c) > 0 ? `<button type="button" class="mini-push" data-action="push-bill" data-id="${c.id}">${ICON.arrowUp} Push to bill</button>` : ""}
           <button type="button" class="mini-add" data-action="month-add" data-id="${c.id}">${ICON.plus} Add</button>
         </div>
       </div>
@@ -747,7 +724,6 @@ function formSetUpcoming(id) {
       if (!Array.isArray(c.monthItems)) c.monthItems = [];
       c.monthItems.push({ id: uid(), name: "Manual edit", amount: delta, created: Date.now() });
     }
-    clearPayUndo(c);
     flashId = c.id;
     save(); render(); close();
     toast(`Upcoming bill set to ${fmt(amount)}`);
@@ -765,7 +741,6 @@ function formNewBill(id) {
     if (isNaN(amount)) return alert("Enter a valid amount");
     c.amount = amount;
     c.monthItems = [];
-    clearPayUndo(c);
     flashId = c.id;
     save(); render(); close();
     toast(`New bill ${fmt(amount)} set \u00B7 upcoming bill cleared`);
@@ -821,7 +796,7 @@ document.addEventListener("click", async e => {
       s.later = !s.later;
       flashId = s.id;
       save(); render();
-      toast(s.later ? `\u201C${s.name}\u201D saved for later` : `\u201C${s.name}\u201D moved back to spends`);
+      toast(s.later ? `\u201C${s.name}\u201D marked Later` : `\u201C${s.name}\u201D removed from Later`);
       break;
     }
     case "clear-spends": {
@@ -843,13 +818,30 @@ document.addEventListener("click", async e => {
     case "month-add": e.stopPropagation(); formMonthSpend(id); break;
     case "month-list": openMonthModal(id); break;
     case "edit-upcoming": formSetUpcoming(id); break;
+    case "push-bill": {
+      const c = state.cards.find(x => x.id === id);
+      if (!c) break;
+      const up = cardMonth(c);
+      if (up <= 0) { toast("Nothing in the upcoming bill"); break; }
+      const prevAmount = c.amount || 0;
+      const items = (c.monthItems || []).slice();
+      /* move the upcoming bill onto the bill to pay */
+      c.amount = prevAmount + up;
+      c.monthItems = [];
+      flashId = c.id;
+      save(); render(); closeModal();
+      toast(`${fmt(up)} pushed to ${c.name}'s bill`, {
+        label: "Undo",
+        fn: () => { c.amount = prevAmount; c.monthItems = items; save(); render(); toast("Push undone"); }
+      });
+      break;
+    }
     case "del-month-item": {
       const c = state.cards.find(x => x.id === id);
       const m = c?.monthItems?.find(x => x.id === el.dataset.mid);
       if (await confirmDialog("Remove from upcoming bill?",
         `\u201C${esc(m?.name || "This spend")} (${m ? fmt(m.amount) : ""})\u201D will be removed from ${esc(c?.name || "the card")}'s upcoming bill.`)) {
         c.monthItems = c.monthItems.filter(x => x.id !== el.dataset.mid);
-        clearPayUndo(c);
         save(); render();
         toast("Removed from upcoming bill");
         if (tab === "cards") openMonthModal(id);
@@ -870,23 +862,11 @@ document.addEventListener("click", async e => {
     case "pay-card": {
       const c = state.cards.find(x => x.id === id);
       if (!c || c.amount <= 0) break;
-      const paid = c.amount;
-      const nextBill = cardMonth(c);          // what had accrued since the last bill
-      /* snapshot so Undo can put everything back exactly as it was */
-      c.undoPayment = {
-        amount: paid,
-        paidAmt: c.paidAmt || 0,
-        monthItems: (c.monthItems || []).slice(),
-      };
-      c.paidAmt = (c.paidAmt || 0) + paid;
-      /* the upcoming bill rolls over and becomes the new bill to pay */
-      c.amount = nextBill;
-      c.monthItems = [];
+      c.paidAmt = (c.paidAmt || 0) + c.amount;
+      c.amount = 0;
       paidFlashId = c.id;
       save(); render();
-      toast(
-        nextBill > 0 ? `${c.name} paid \u2713 \u00B7 new bill ${fmt(nextBill)}` : `${c.name} marked as paid \u2713`,
-        { label: "Undo", fn: () => undoCard(c.id) });
+      toast(`${c.name} marked as paid \u2713`, { label: "Undo", fn: () => undoCard(c.id) });
       break;
     }
     case "undo-card": undoCard(id); break;
