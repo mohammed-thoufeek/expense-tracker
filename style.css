@@ -189,6 +189,8 @@ svg{display:block}
 .deck-back .pay-pill{align-self:flex-start;margin-top:min(5px,1.1vw);padding:min(5px,1.1vw) min(12px,2.7vw);font-size:min(10.5px,2.35vw);gap:min(6px,1.35vw);
   box-shadow:0 4px 16px -6px rgba(16,185,129,.55)}
 .deck-back .pay-pill:hover{transform:translateY(-1px)}
+.deck-back .pay-line{align-self:flex-start;margin-top:min(5px,1.1vw);gap:min(6px,1.35vw)}
+.deck-back .pay-line .pay-pill{margin-top:0}
 .deck-back .paid-line,.deck-back .paid-state{align-self:flex-start;margin-top:min(5px,1.1vw)}
 .deck-back .paid-line .undo-pill{margin-top:0}
 .deck-back .paid-state{font-size:min(10.5px,2.35vw)}
@@ -270,6 +272,7 @@ svg{display:block}
 .drag-handle:hover{color:var(--ink);background:rgba(255,255,255,.06)}
 .drag-handle:active{cursor:grabbing}
 .drag-handle .ic{width:16px;height:16px}
+.drag-spacer{width:24px;height:30px;flex:none}
 .rows.reordering{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
 .rows .row.dragging{position:relative;z-index:6;background:#171426;border-radius:14px;
   box-shadow:0 16px 36px -12px rgba(0,0,0,.75),0 0 0 1px rgba(139,92,246,.4);
@@ -278,6 +281,18 @@ svg{display:block}
   background:linear-gradient(90deg,#8b5cf6,#22d3ee);box-shadow:0 0 10px rgba(139,92,246,.75);
   pointer-events:none;transition:top .12s ease}
 .amt{font-size:14.5px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* "Later" toggle on a spend row — sets the spend aside, like Saved for Later */
+.later-toggle{display:inline-flex;align-items:center;gap:4px;flex:none;padding:5px 8px;border-radius:999px;cursor:pointer;
+  font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;line-height:1;
+  color:#8b8ba6;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);
+  transition:color .2s,background .2s,border-color .2s,transform .15s}
+.later-toggle .ic{width:11px;height:11px}
+.later-toggle:hover{color:#c4b5fd;border-color:rgba(139,92,246,.45);background:rgba(139,92,246,.12)}
+.later-toggle:active{transform:scale(.93)}
+.later-toggle.on{color:#c4b5fd;background:rgba(139,92,246,.2);border-color:rgba(167,139,250,.55)}
+.rows .row.is-later .row-name{color:#9a9ab6}
+.later-sum{font-size:10.5px;font-weight:800;letter-spacing:.7px;color:#a78bfa;font-variant-numeric:tabular-nums}
+@media (max-width:400px){.later-toggle span{display:none}}
 .icon-btn{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#62627e;transition:color .2s,background .2s,transform .15s}
 .icon-btn:hover{background:rgba(255,255,255,.07);color:var(--ink)}
 .icon-btn:active{transform:scale(.88)}
@@ -325,6 +340,8 @@ svg{display:block}
 .card-actions{display:flex;flex-direction:column;gap:4px}
 
 /* mark as paid */
+.pay-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:7px}
+.pay-line .pay-pill{margin-top:0}
 .pay-pill{display:inline-flex;align-items:center;gap:5px;margin-top:7px;padding:5px 11px;border-radius:999px;
   font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;cursor:pointer;
   color:#4ade9c;background:linear-gradient(135deg,rgba(52,211,153,.22),rgba(52,211,153,.07));

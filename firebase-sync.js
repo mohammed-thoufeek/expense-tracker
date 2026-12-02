@@ -256,6 +256,7 @@ function adoptState(d) {
   if (typeof d.total === "number") state.total = d.total;
   if (typeof d.saved === "number") state.saved = d.saved;
   state.spends = Array.isArray(d.spends) ? d.spends : [];
+  state.spends.forEach(sp => { sp.later = !!sp.later; });
   state.cards = Array.isArray(d.cards) ? d.cards : [];
   state.owes = Array.isArray(d.owes) ? d.owes : [];
   state.cards.forEach(c => {

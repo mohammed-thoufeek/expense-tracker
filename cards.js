@@ -41,6 +41,7 @@ const ICON = {
   image:  svgWrap('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4.5 17l4.5-4 3.5 3 3-2.5 4 3.5"/>'),
   check:  svgWrap('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   undo:   svgWrap('<path d="M8 5L4 9l4 4"/><path d="M4 9h10.5a5.5 5.5 0 015.5 5.5V19"/>'),
+  clock:  svgWrap('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.6V12l3.1 1.9"/>'),
   sparkle: svgWrap('<path d="M12 3l2 5.6 5.5 2.4-5.5 2.4L12 19l-2-5.6L4.5 11l5.5-2.4z"/>'),
   grip:   svgWrap('<path d="M9 6.5h.01M15 6.5h.01M9 12h.01M15 12h.01M9 17.5h.01M15 17.5h.01"/>'),
 };
