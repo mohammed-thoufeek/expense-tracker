@@ -116,6 +116,19 @@ function undoCard(id) {
   save(); render(); toast("Payment undone \u2014 due restored");
 }
 
+/* Every card bill is settled → Dashboard Total equals Paid. Offer to zero
+   both so a fresh cycle starts at 0 (spends are not touched). */
+async function offerSettledReset() {
+  if (cardDueTotal() > 0 || cardPaidTotal() <= 0) return false;
+  const paid = cardPaidTotal();
+  if (!(await confirmDialog("All cards are paid",
+    `Total now equals Paid (<b>${fmt(paid)}</b>). Reset the Total to 0 for a fresh cycle?`,
+    "Reset Total", ICON.undo))) return false;
+  state.cards.forEach(c => { c.paidAmt = 0; });
+  save(); render(); toast("Total reset to 0");
+  return true;
+}
+
 /* ---------- row builders ---------- */
 function spendRows(spends, { icons = false, drag = false, empty = "No spends yet \u2014 add your first one" } = {}) {
   if (!spends.length) return `<div class="empty">${esc(empty)}</div>`;
@@ -528,7 +541,7 @@ function parseAmount(v) {
 }
 
 /* ---------- premium confirm dialog (replaces native confirm) ---------- */
-function confirmDialog(title, message, okLabel = "Delete") {
+function confirmDialog(title, message, okLabel = "Delete", icon = ICON.trash) {
   return new Promise(resolve => {
     let done = false;
     const finish = val => {
@@ -544,7 +557,7 @@ function confirmDialog(title, message, okLabel = "Delete") {
     modalRoot.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal confirm" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
-          <div class="confirm-icon">${ICON.trash}</div>
+          <div class="confirm-icon">${icon}</div>
           <h3>${esc(title)}</h3>
           <p>${message}</p>
           <div class="modal-actions">
@@ -875,7 +888,7 @@ document.addEventListener("click", async e => {
       if (paidCards <= 0 && paidSpends <= 0) { toast("Nothing paid to reset"); break; }
       if (await confirmDialog("Reset all paid to 0?",
         `Cards paid <b>${fmt(paidCards)}</b> and Spends paid <b>${fmt(paidSpends)}</b> will be set to 0. Bills, spends and upcoming bills stay as they are.`,
-        "Reset paid")) {
+        "Reset paid", ICON.undo)) {
         state.cards.forEach(c => { c.paidAmt = 0; });
         state.spendPaid = 0;
         save(); render(); toast("Paid reset to 0");
@@ -937,7 +950,9 @@ document.addEventListener("click", async e => {
       c.amount = 0;
       paidFlashId = c.id;
       save(); render();
-      toast(`${c.name} marked as paid \u2713`, { label: "Undo", fn: () => undoCard(c.id) });
+      /* every bill is now settled → Total equals Paid; offer to start fresh */
+      const reset = await offerSettledReset();
+      if (!reset) toast(`${c.name} marked as paid \u2713`, { label: "Undo", fn: () => undoCard(c.id) });
       break;
     }
     case "undo-card": undoCard(id); break;
