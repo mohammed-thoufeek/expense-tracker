@@ -60,8 +60,8 @@ function loadState() {
 
 const state = loadState();
 const save = () => {
-  /* keep Paid within 0..all spends — Later is only a mark, so marked
-     spends still count toward the total you've paid against */
+  /* keep Paid within 0..all spends — Later spends are still part of the
+     total, they're just not counted as pending */
   const all = state.spends.reduce((a, s) => a + (s.amount || 0), 0);
   state.spendPaid = clamp(state.spendPaid || 0, 0, all);
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { console.warn("Save failed", e); }
@@ -71,13 +71,14 @@ let tab = "dashboard";
 let paidFlashId = null;   // card that was just marked as paid → green flash
 
 /* ---------- sums ---------- */
-/* Spends ledger: Total Spend − Paid = Pending (one shared Paid amount).
-   "Later" is just a mark on a spend — it stays in the list and in the totals. */
+/* Spends ledger: Total Spend − Paid − Later = Pending (one shared Paid amount).
+   "Later" marks a spend you're setting aside: it stays in the list and in
+   Total Spend, but it is NOT counted as Pending. */
 const laterSpends   = () => state.spends.filter(s => s.later);
 const laterTotal    = () => laterSpends().reduce((a, s) => a + (s.amount || 0), 0);
 const spendTotal   = () => state.spends.reduce((a, s) => a + (s.amount || 0), 0);
 const spendPaid    = () => clamp(state.spendPaid || 0, 0, spendTotal());
-const spendPending = () => spendTotal() - spendPaid();
+const spendPending = () => Math.max(0, spendTotal() - laterTotal() - spendPaid());
 function sums() {
   return { paid: spendPaid(), pending: spendPending(), total: spendTotal(), saved: state.saved };
 }
@@ -261,6 +262,7 @@ const VIEWS = {
 
   spends() {
     const total = spendTotal(), paid = spendPaid(), pending = spendPending();
+    const laterSum = laterTotal();
     return `<div class="page">
       <header class="page-head"><h1>Spends</h1><p>Every expense, one by one</p></header>
 
@@ -276,14 +278,15 @@ const VIEWS = {
                 value="${paid ? paid : ""}" placeholder="0.00" aria-label="Amount paid">
             </label>
           </div>
+          ${laterSum > 0 ? lgRow("&minus;", "Later", fmt(laterSum), laterSum, "spendLater", "", "c-pink") : ""}
           <div class="lg-total${pending > 0 ? "" : " settled"}">
             <span class="lg-op">=</span>
             <span class="lg-lbl">Pending</span>
             <strong data-num="${pending}" data-key="spendPending">${fmt(pending)}</strong>
           </div>
         </div>
-        <p class="note">Enter how much you've paid &middot; Total Spend &minus; Paid = Pending<br>
-          Tap <b>Later</b> to mark a spend you want to come back to &mdash; it stays in the list.</p>
+        <p class="note">Enter how much you've paid &middot; Total Spend &minus; Paid &minus; Later = Pending<br>
+          Tap <b>Later</b> to set a spend aside &mdash; it stays in the list but no longer counts as pending.</p>
       </section>
 
       <section class="panel">
@@ -604,9 +607,9 @@ function exportSpendsPdf() {
       </table>
       <div class="p-totals">
         <div><span>Total Spend</span><b>${fmt(total)}</b></div>
-        <div><span>Paid</span><b>${fmt(paid)}</b></div>
+        <div><span>Paid</span><b>&minus; ${fmt(paid)}</b></div>
+        ${later.length ? `<div class="p-later"><span>Later (${later.length})</span><b>&minus; ${fmt(laterTotal())}</b></div>` : ""}
         <div class="p-grand"><span>Pending</span><b>${fmt(pending)}</b></div>
-        ${later.length ? `<div class="p-note"><span>Marked Later (${later.length})</span><b>${fmt(laterTotal())}</b></div>` : ""}
       </div>
       <p class="p-foot">Expense Tracker &middot; ${sorted.length} spend${sorted.length === 1 ? "" : "s"}</p>
     </div>`;
@@ -850,6 +853,7 @@ document.addEventListener("click", async e => {
         void row.offsetWidth;          // restart the one-shot flash
         row.classList.add("row-flash");
       }
+      syncSpendLedger();   // Pending drops/rises and the Later row appears/disappears
       toast(s.later ? `\u201C${s.name}\u201D marked Later` : `\u201C${s.name}\u201D removed from Later`);
       break;
     }
@@ -959,16 +963,34 @@ document.addEventListener("keydown", e => {
   if (el) { e.preventDefault(); const card = state.cards.find(c => c.id === el.dataset.id); if (card) openHologram(card); }
 });
 
-/* ---------- single Paid box on the Spends tab ---------- */
-function syncSpendPaidUI() {
+/* ---------- live Spends ledger (Pending + Later row) ---------- */
+function syncSpendLedger() {
   const pending = spendPending();
   const el = document.querySelector('[data-key="spendPending"]');
-  if (!el) return;
-  el.dataset.num = pending;
-  el.textContent = fmt(pending);
-  el.closest(".lg-total")?.classList.toggle("settled", pending <= 0);
-  lastNums.spendPending = pending;
+  if (el) {
+    el.dataset.num = pending;
+    el.textContent = fmt(pending);
+    el.closest(".lg-total")?.classList.toggle("settled", pending <= 0);
+    lastNums.spendPending = pending;
+  }
+  /* the Later deduction row appears/disappears as spends are marked */
+  const ledger = document.querySelector(".ledger");
+  if (!ledger) return;
+  const later = laterTotal();
+  let row = ledger.querySelector('[data-key="spendLater"]');
+  if (later > 0) {
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "lg-row";
+      row.innerHTML = `<span class="lg-op">&minus;</span><span class="lg-lbl">Later</span><strong class="lg-amt c-pink" data-key="spendLater"></strong>`;
+      ledger.querySelector(".lg-total").before(row);
+    }
+    row.querySelector("strong").dataset.num = later;
+    row.querySelector("strong").textContent = fmt(later);
+  } else if (row) row.remove();
+  lastNums.spendLater = later;
 }
+function syncSpendPaidUI() { syncSpendLedger(); }
 
 /* live update while typing — no re-render, so the input keeps focus */
 document.addEventListener("input", e => {

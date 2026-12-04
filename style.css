@@ -108,6 +108,7 @@ svg{display:block}
 .lg-amt.c-violet{color:#a78bfa}
 .lg-amt.c-amber{color:#fbbf24}
 .lg-amt.c-cyan{color:#67e8f9}
+.lg-amt.c-pink{color:#f9a8d4}
 .lg-total{display:flex;align-items:center;gap:10px;margin-top:12px;border-radius:16px;padding:12px 14px;
   border:1.5px solid transparent;position:relative;
   background:linear-gradient(180deg,#1a1530,#0f0c1a) padding-box,
@@ -534,6 +535,8 @@ svg{display:block}
   .p-totals b{font-variant-numeric:tabular-nums}
   .p-totals .p-grand{border-top:2px solid #111;border-bottom:0;margin-top:4px;padding-top:9px;font-size:15px;font-weight:800}
   .p-totals .p-grand span{color:#111;font-weight:800}
+  .p-totals .p-later{color:#6d28d9}
+  .p-totals .p-later span{color:#6d28d9}
   .p-totals .p-note{color:#666;font-size:12px;border-bottom:0;padding-top:8px}
   .p-foot{margin-top:26px;font-size:10px;color:#888;text-align:center}
 }
