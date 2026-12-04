@@ -43,6 +43,7 @@ const ICON = {
   undo:   svgWrap('<path d="M8 5L4 9l4 4"/><path d="M4 9h10.5a5.5 5.5 0 015.5 5.5V19"/>'),
   clock:  svgWrap('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.6V12l3.1 1.9"/>'),
   arrowUp: svgWrap('<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>'),
+  download: svgWrap('<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>'),
   sparkle: svgWrap('<path d="M12 3l2 5.6 5.5 2.4-5.5 2.4L12 19l-2-5.6L4.5 11l5.5-2.4z"/>'),
   grip:   svgWrap('<path d="M9 6.5h.01M15 6.5h.01M9 12h.01M15 12h.01M9 17.5h.01M15 17.5h.01"/>'),
 };

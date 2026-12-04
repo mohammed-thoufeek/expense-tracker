@@ -289,6 +289,7 @@ const VIEWS = {
       <section class="panel">
         <div class="panel-head"><h2>All spends</h2>
           <div class="head-actions">
+            <button class="mini-export" data-action="export-pdf" title="Export the list and total as PDF">${ICON.download} Export</button>
             <button class="mini-clear" data-action="clear-spends">${ICON.trash} Clear all</button>
             <button class="mini-add" data-action="add-spend">${ICON.plus} Add</button>
           </div>
@@ -309,6 +310,7 @@ const VIEWS = {
           <strong data-num="${cardDueTotal()}" data-key="dueTotal">${fmt(cardDueTotal())}</strong>
           ${cardPaidTotal() > 0 ? `<small>incl. ${fmt(cardPaidTotal())} paid</small>` : ""}
           ${monthTotalAll() > 0 ? `<small class="cyan">upcoming bill ${fmt(monthTotalAll())}</small>` : ""}
+          ${(cardPaidTotal() > 0 || spendPaid() > 0) ? `<button class="reset-paid" data-action="reset-paid" title="Set every paid amount back to 0">${ICON.undo} Reset paid</button>` : ""}
         </div>
       </section>
 
@@ -578,6 +580,39 @@ function formSavedLater() {
     });
 }
 
+/* ---------- PDF export (renders a print sheet, browser saves it as PDF) ---------- */
+function exportSpendsPdf() {
+  const sorted = [...state.spends].sort(bySpendOrder);
+  const total = spendTotal(), paid = spendPaid(), pending = spendPending();
+  const later = laterSpends();
+  const rows = sorted.map((s, i) => `
+    <tr>
+      <td class="p-n">${i + 1}</td>
+      <td class="p-name">${esc(s.name)}${s.later ? ` <span class="p-tag">Later</span>` : ""}</td>
+      <td class="p-amt">${fmt(s.amount)}</td>
+    </tr>`).join("");
+  const today = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  document.getElementById("print-root").innerHTML = `
+    <div class="print-sheet">
+      <header class="p-head">
+        <h1>Spends</h1>
+        <span>${today}</span>
+      </header>
+      <table class="p-table">
+        <thead><tr><th class="p-n">#</th><th>Spend</th><th class="p-amt">Amount</th></tr></thead>
+        <tbody>${rows || `<tr><td class="p-n"></td><td class="p-name">No spends yet</td><td class="p-amt">${fmt(0)}</td></tr>`}</tbody>
+      </table>
+      <div class="p-totals">
+        <div><span>Total Spend</span><b>${fmt(total)}</b></div>
+        <div><span>Paid</span><b>${fmt(paid)}</b></div>
+        <div class="p-grand"><span>Pending</span><b>${fmt(pending)}</b></div>
+        ${later.length ? `<div class="p-note"><span>Marked Later (${later.length})</span><b>${fmt(laterTotal())}</b></div>` : ""}
+      </div>
+      <p class="p-foot">Expense Tracker &middot; ${sorted.length} spend${sorted.length === 1 ? "" : "s"}</p>
+    </div>`;
+  window.print();
+}
+
 function formSpend(id) {
   const editing = state.spends.find(s => s.id === id);
   openForm(editing ? "Edit spend" : "Add spend", [
@@ -818,6 +853,7 @@ document.addEventListener("click", async e => {
       toast(s.later ? `\u201C${s.name}\u201D marked Later` : `\u201C${s.name}\u201D removed from Later`);
       break;
     }
+    case "export-pdf": exportSpendsPdf(); break;
     case "clear-spends": {
       const n = state.spends.length;
       if (!n) { toast("No spends to clear"); break; }
@@ -827,6 +863,18 @@ document.addEventListener("click", async e => {
         `All ${n} spend${n === 1 ? "" : "s"}${laterN ? ` (${laterN} marked Later)` : ""} \u2014 ${fmt(amt)} in total \u2014 will be removed permanently.`,
         "Clear all")) {
         state.spends = []; save(); render(); toast(`${n} spend${n === 1 ? "" : "s"} cleared`);
+      }
+      break;
+    }
+    case "reset-paid": {
+      const paidCards = cardPaidTotal(), paidSpends = spendPaid();
+      if (paidCards <= 0 && paidSpends <= 0) { toast("Nothing paid to reset"); break; }
+      if (await confirmDialog("Reset all paid to 0?",
+        `Cards paid <b>${fmt(paidCards)}</b> and Spends paid <b>${fmt(paidSpends)}</b> will be set to 0. Bills, spends and upcoming bills stay as they are.`,
+        "Reset paid")) {
+        state.cards.forEach(c => { c.paidAmt = 0; });
+        state.spendPaid = 0;
+        save(); render(); toast("Paid reset to 0");
       }
       break;
     }
