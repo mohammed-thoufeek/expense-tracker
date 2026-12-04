@@ -2,7 +2,8 @@
 
 /* ---------- page / tab transition ---------- */
 @keyframes pageIn{from{opacity:0;transform:translateY(14px) scale(.99)}to{opacity:1;transform:none}}
-.page{animation:pageIn .4s cubic-bezier(.22,1,.36,1)}
+/* only a fresh tab switch animates the page — in-place updates stay instant */
+.page.fresh{animation:pageIn .4s cubic-bezier(.22,1,.36,1)}
 
 /* staggered reveals — only on fresh tab renders */
 .fresh .panel{animation:pageIn .5s cubic-bezier(.22,1,.36,1) backwards}

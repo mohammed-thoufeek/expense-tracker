@@ -210,7 +210,7 @@ const VIEWS = {
     const { saved, pending } = sums();
     const upcoming = monthTotalAll();
     const savedLater = state.savedLater || 0;
-    const later = laterSpends();
+    const laterSum = laterTotal();
     const rem = total - paid - saved - pending;
     return `<div class="page">
       <header class="page-head"><h1>Dashboard</h1><p>Your money at a glance</p></header>
@@ -233,9 +233,16 @@ const VIEWS = {
             <strong class="aside-amt"><span data-num="${upcoming}" data-key="upcoming">${fmt(upcoming)}</span></strong>
           </div>
           <button type="button" class="aside-card sv" data-action="edit-saved-later" aria-label="Edit Saved for Later">
-            <span class="aside-lbl"><i></i>Saved for Later<span class="aside-ed">${ICON.pencil}</span></span>
-            <strong class="aside-amt"><span data-num="${savedLater}" data-key="savedLater">${fmt(savedLater)}</span></strong>
+            <span class="aside-lbl"><i></i>Saved for Later</span>
+            <strong class="aside-amt">
+              <span data-num="${savedLater}" data-key="savedLater">${fmt(savedLater)}</span>
+              <span class="aside-ed">${ICON.pencil}</span>
+            </strong>
           </button>
+          <div class="aside-card lt">
+            <span class="aside-lbl"><i></i>Later</span>
+            <strong class="aside-amt"><span data-num="${laterSum}" data-key="laterSum">${fmt(laterSum)}</span></strong>
+          </div>
         </div>
         ${budgetBar()}
       </section>
@@ -244,15 +251,6 @@ const VIEWS = {
         <div class="panel-head"><h2>Spends</h2></div>
         <div class="rows">${spendRows(state.spends)}</div>
       </section>
-
-      ${later.length ? `
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Later Spends</h2>
-          <span class="later-sum">${later.length} &middot; ${fmt(laterTotal())}</span>
-        </div>
-        <div class="rows">${spendRows(later)}</div>
-      </section>` : ""}
 
       <section class="panel">
         <div class="panel-head"><h2>Cards</h2></div>
@@ -350,7 +348,6 @@ const VIEWS = {
                   <div class="db-up-btns">
                     ${cardMonth(c) > 0 ? `<button class="db-push" data-action="push-bill" data-id="${c.id}" aria-label="Push upcoming bill to bill" title="Push to bill">${ICON.arrowUp}<span>Push</span></button>` : ""}
                     <button class="month-add" data-action="month-add" data-id="${c.id}" aria-label="Add to upcoming bill" title="Add to upcoming bill">${ICON.plus}</button>
-                    <button class="icon-btn db-mini" data-action="edit-upcoming" data-id="${c.id}" aria-label="Edit upcoming bill" title="Edit total">${ICON.pencil}</button>
                   </div>
                 </div>
                 <div class="db-row">
@@ -794,8 +791,30 @@ document.addEventListener("click", async e => {
       const s = state.spends.find(x => x.id === id);
       if (!s) break;
       s.later = !s.later;
-      flashId = s.id;
-      save(); render();
+      save();
+      /* Update this row in place. A full render() would rebuild the page and
+         replay its entrance animation, which made every tap feel laggy. */
+      const row = el.closest(".row");
+      if (row) {
+        row.classList.toggle("is-later", s.later);
+        const btn = row.querySelector(".later-toggle");
+        if (btn) {
+          btn.classList.toggle("on", s.later);
+          btn.setAttribute("aria-pressed", s.later ? "true" : "false");
+          btn.title = s.later ? "Remove the Later mark" : "Mark this spend as Later";
+        }
+        const main = row.querySelector(".row-main");
+        let tag = row.querySelector(".later-tag");
+        if (s.later && !btn && !tag && main) {
+          tag = document.createElement("span");
+          tag.className = "later-tag";
+          tag.textContent = "Later";
+          main.appendChild(tag);
+        } else if (!s.later && tag) tag.remove();
+        row.classList.remove("row-flash");
+        void row.offsetWidth;          // restart the one-shot flash
+        row.classList.add("row-flash");
+      }
       toast(s.later ? `\u201C${s.name}\u201D marked Later` : `\u201C${s.name}\u201D removed from Later`);
       break;
     }
