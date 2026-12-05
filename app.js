@@ -16,7 +16,6 @@ function seed() {
       { id: uid(), name: "Movie tickets - PVR",   amount: 720,  order: 1, cardId: "card-bms",      created: Date.now() - 2 * 864e5 },
       { id: uid(), name: "Zomato order",          amount: 385,  order: 0, cardId: "",              created: Date.now() - 864e5 },
     ],
-    spendPaid: 0,
     cards: [
       { id: "card-slice",    name: "Slice Credit card",               amount: 0,       paidAmt: 0, art: "slice",         last4: "4821", img: null },
       { id: "card-flipkart", name: "Flipkart Axis Bank Credit Card",  amount: 1302,    paidAmt: 0, art: "flipkart-axis", last4: "7957", img: null },
@@ -41,18 +40,12 @@ function loadState() {
       if (typeof c.paidAmt !== "number") c.paidAmt = 0;
       if (!Array.isArray(c.monthItems)) c.monthItems = [];
     });
-    // migration: one shared "Paid" amount for the Spends tab
-    // (an earlier build tracked a paid amount on each spend — roll those into the total)
-    if (!Array.isArray(s.spends)) s.spends = [];
     // migration: a spend can carry a "Later" mark (it stays in the ledger)
+    if (!Array.isArray(s.spends)) s.spends = [];
     s.spends.forEach(sp => { sp.later = !!sp.later; });
     // migration: "Saved for Later" is its own pot, separate from Saved
     if (typeof s.savedLater !== "number") s.savedLater = 0;
     if (typeof s.saved !== "number") s.saved = 0;
-    if (typeof s.spendPaid !== "number") {
-      s.spendPaid = s.spends.reduce((a, sp) => a + Math.min(sp.paid || 0, sp.amount || 0), 0);
-    }
-    s.spendPaid = clamp(s.spendPaid, 0, s.spends.reduce((a, sp) => a + (sp.amount || 0), 0));
     normalizeSpendOrder(s.spends);
     return s;
   } catch { return seed(); }
@@ -60,10 +53,6 @@ function loadState() {
 
 const state = loadState();
 const save = () => {
-  /* keep Paid within 0..all spends — Later spends are still part of the
-     total, they're just not counted as pending */
-  const all = state.spends.reduce((a, s) => a + (s.amount || 0), 0);
-  state.spendPaid = clamp(state.spendPaid || 0, 0, all);
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { console.warn("Save failed", e); }
   if (typeof cloudQueuePush === "function") cloudQueuePush();   // cloud sync (firebase-sync.js)
 };
@@ -71,16 +60,15 @@ let tab = "dashboard";
 let paidFlashId = null;   // card that was just marked as paid → green flash
 
 /* ---------- sums ---------- */
-/* Spends ledger: Total Spend − Paid − Later = Pending (one shared Paid amount).
+/* Spends ledger: Total Spend − Later = Pending.
    "Later" marks a spend you're setting aside: it stays in the list and in
    Total Spend, but it is NOT counted as Pending. */
 const laterSpends   = () => state.spends.filter(s => s.later);
 const laterTotal    = () => laterSpends().reduce((a, s) => a + (s.amount || 0), 0);
 const spendTotal   = () => state.spends.reduce((a, s) => a + (s.amount || 0), 0);
-const spendPaid    = () => clamp(state.spendPaid || 0, 0, spendTotal());
-const spendPending = () => Math.max(0, spendTotal() - laterTotal() - spendPaid());
+const spendPending = () => Math.max(0, spendTotal() - laterTotal());
 function sums() {
-  return { paid: spendPaid(), pending: spendPending(), total: spendTotal(), saved: state.saved };
+  return { pending: spendPending(), total: spendTotal(), saved: state.saved };
 }
 
 /* ---------- spend order (drag to reorder) ---------- */
@@ -274,7 +262,7 @@ const VIEWS = {
   },
 
   spends() {
-    const total = spendTotal(), paid = spendPaid(), pending = spendPending();
+    const total = spendTotal(), pending = spendPending();
     const laterSum = laterTotal();
     return `<div class="page">
       <header class="page-head"><h1>Spends</h1><p>Every expense, one by one</p></header>
@@ -282,15 +270,6 @@ const VIEWS = {
       <section class="panel">
         <div class="ledger">
           ${lgRow("", "Total Spend", fmt(total), total, "spendTotal")}
-          <div class="lg-row">
-            <span class="lg-op">&minus;</span>
-            <span class="lg-lbl">Paid</span>
-            <label class="lg-input">
-              <span>&#8377;</span>
-              <input type="number" data-input="spend-paid" min="0" step="0.01" inputmode="decimal"
-                value="${paid ? paid : ""}" placeholder="0.00" aria-label="Amount paid">
-            </label>
-          </div>
           ${laterSum > 0 ? lgRow("&minus;", "Later", fmt(laterSum), laterSum, "spendLater", "", "c-pink") : ""}
           <div class="lg-total${pending > 0 ? "" : " settled"}">
             <span class="lg-op">=</span>
@@ -298,7 +277,7 @@ const VIEWS = {
             <strong data-num="${pending}" data-key="spendPending">${fmt(pending)}</strong>
           </div>
         </div>
-        <p class="note">Enter how much you've paid &middot; Total Spend &minus; Paid &minus; Later = Pending<br>
+        <p class="note">Total Spend &minus; Later = Pending<br>
           Tap <b>Later</b> to set a spend aside &mdash; it stays in the list but no longer counts as pending.</p>
       </section>
 
@@ -326,7 +305,7 @@ const VIEWS = {
           <strong data-num="${cardDueTotal()}" data-key="dueTotal">${fmt(cardDueTotal())}</strong>
           ${cardPaidTotal() > 0 ? `<small>incl. ${fmt(cardPaidTotal())} paid</small>` : ""}
           ${monthTotalAll() > 0 ? `<small class="cyan">upcoming bill ${fmt(monthTotalAll())}</small>` : ""}
-          ${(cardPaidTotal() > 0 || spendPaid() > 0) ? `<button class="reset-paid" data-action="reset-paid" title="Set every paid amount back to 0">${ICON.undo} Reset paid</button>` : ""}
+          ${cardPaidTotal() > 0 ? `<button class="reset-paid" data-action="reset-paid" title="Set every card's paid amount back to 0">${ICON.undo} Reset paid</button>` : ""}
         </div>
       </section>
 
@@ -632,7 +611,6 @@ function renderSpendSheets(sorted) {
 
   const totals = [
     ["Total Spend", fmt(spendTotal()), false, "#111"],
-    ["Paid", "\u2212 " + fmt(spendPaid()), false, "#111"],
     ...(laterSpends().length ? [[`Later (${laterSpends().length})`, "\u2212 " + fmt(laterTotal()), false, "#6d28d9"]] : []),
   ];
   const totalsH = (totals.length + 1) * 20 + 28;
@@ -795,7 +773,7 @@ function exportSpendsPdf() {
 /* fallback: the old print sheet + browser print dialog */
 function printSpendsSheet() {
   const sorted = [...state.spends].sort(bySpendOrder);
-  const total = spendTotal(), paid = spendPaid(), pending = spendPending();
+  const total = spendTotal(), pending = spendPending();
   const later = laterSpends();
   const rows = sorted.map((s, i) => `
     <tr>
@@ -816,7 +794,6 @@ function printSpendsSheet() {
       </table>
       <div class="p-totals">
         <div><span>Total Spend</span><b>${fmt(total)}</b></div>
-        <div><span>Paid</span><b>&minus; ${fmt(paid)}</b></div>
         ${later.length ? `<div class="p-later"><span>Later (${later.length})</span><b>&minus; ${fmt(laterTotal())}</b></div>` : ""}
         <div class="p-grand"><span>Pending</span><b>${fmt(pending)}</b></div>
       </div>
@@ -1080,13 +1057,12 @@ document.addEventListener("click", async e => {
       break;
     }
     case "reset-paid": {
-      const paidCards = cardPaidTotal(), paidSpends = spendPaid();
-      if (paidCards <= 0 && paidSpends <= 0) { toast("Nothing paid to reset"); break; }
+      const paidCards = cardPaidTotal();
+      if (paidCards <= 0) { toast("Nothing paid to reset"); break; }
       if (await confirmDialog("Reset all paid to 0?",
-        `Cards paid <b>${fmt(paidCards)}</b> and Spends paid <b>${fmt(paidSpends)}</b> will be set to 0. Bills, spends and upcoming bills stay as they are.`,
+        `Cards paid <b>${fmt(paidCards)}</b> will be set to 0. Bills and upcoming bills stay as they are.`,
         "Reset paid", ICON.undo)) {
         state.cards.forEach(c => { c.paidAmt = 0; });
-        state.spendPaid = 0;
         save(); render(); toast("Paid reset to 0");
       }
       break;
@@ -1201,28 +1177,6 @@ function syncSpendLedger() {
   } else if (row) row.remove();
   lastNums.spendLater = later;
 }
-function syncSpendPaidUI() { syncSpendLedger(); }
-
-/* live update while typing — no re-render, so the input keeps focus */
-document.addEventListener("input", e => {
-  const el = e.target.closest('[data-input="spend-paid"]');
-  if (!el) return;
-  const v = el.value === "" ? 0 : parseAmount(el.value);
-  state.spendPaid = isNaN(v) ? 0 : Math.max(0, v);
-  syncSpendPaidUI();
-});
-
-/* commit on blur / Enter: clamp to the total and persist */
-document.addEventListener("change", e => {
-  const el = e.target.closest('[data-input="spend-paid"]');
-  if (!el) return;
-  const v = el.value === "" ? 0 : parseAmount(el.value);
-  state.spendPaid = isNaN(v) ? 0 : Math.max(0, v);
-  state.spendPaid = spendPaid();
-  el.value = state.spendPaid || "";
-  syncSpendPaidUI();
-  save();
-});
 
 /* ---------- drag to reorder spends ---------- */
 let spendDrag = null;
