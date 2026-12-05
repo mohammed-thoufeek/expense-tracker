@@ -305,7 +305,7 @@ const VIEWS = {
       <section class="panel">
         <div class="panel-head"><h2>All spends</h2>
           <div class="head-actions">
-            <button class="mini-export" data-action="export-pdf" title="Export the list and total as PDF">${ICON.download} Export</button>
+            <button class="mini-export" data-action="export-pdf" title="Download the list and total as a PDF">${ICON.download} Export</button>
             <button class="mini-clear" data-action="clear-spends">${ICON.trash} Clear all</button>
             <button class="mini-add" data-action="add-spend">${ICON.plus} Add</button>
           </div>
@@ -596,8 +596,204 @@ function formSavedLater() {
     });
 }
 
-/* ---------- PDF export (renders a print sheet, browser saves it as PDF) ---------- */
+/* ---------- PDF export ----------
+   Draws the sheet on a canvas and downloads a real PDF immediately. The print
+   dialog can take several seconds to build its preview, so it is only kept as
+   a fallback if the fast path fails. */
+const PDF_W = 595.28, PDF_H = 841.89, PDF_SCALE = 2;
+const PDF_FONT = '"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif';
+
+function pdfRule(ctx, x1, y1, x2, y2, color, w) {
+  ctx.strokeStyle = color; ctx.lineWidth = w;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+}
+function pdfRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function pdfEllipsis(ctx, text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let t = text;
+  while (t.length && ctx.measureText(t + "\u2026").width > maxW) t = t.slice(0, -1);
+  return t + "\u2026";
+}
+function renderSpendSheets(sorted) {
+  const M = 40, ROWS_TOP = 122, ROW_H = 24, FOOT_Y = PDF_H - 45;
+  const RX = PDF_W - M, LX = RX - 215;
+  const perPage = Math.floor((FOOT_Y - 38 - ROWS_TOP) / ROW_H);
+  const pages = [];
+  for (let i = 0; i < sorted.length; i += perPage) pages.push({ rows: sorted.slice(i, i + perPage), start: i });
+  if (!pages.length) pages.push({ rows: [], start: 0 });
+
+  const totals = [
+    ["Total Spend", fmt(spendTotal()), false, "#111"],
+    ["Paid", "\u2212 " + fmt(spendPaid()), false, "#111"],
+    ...(laterSpends().length ? [[`Later (${laterSpends().length})`, "\u2212 " + fmt(laterTotal()), false, "#6d28d9"]] : []),
+  ];
+  const totalsH = (totals.length + 1) * 20 + 28;
+  const last = pages[pages.length - 1];
+  if (ROWS_TOP + last.rows.length * ROW_H + totalsH + 16 > FOOT_Y - 30) pages.push({ rows: [], start: sorted.length, totalsOnly: true });
+
+  const today = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const canvases = [];
+
+  pages.forEach((page, p) => {
+    const c = document.createElement("canvas");
+    c.width = Math.round(PDF_W * PDF_SCALE);
+    c.height = Math.round(PDF_H * PDF_SCALE);
+    const ctx = c.getContext("2d");
+    ctx.scale(PDF_SCALE, PDF_SCALE);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, PDF_W, PDF_H);
+    ctx.textBaseline = "alphabetic";
+
+    /* header */
+    ctx.fillStyle = "#111"; ctx.font = `800 22px ${PDF_FONT}`;
+    ctx.fillText("Spends", M, 64);
+    if (p > 0) { ctx.fillStyle = "#888"; ctx.font = `400 9px ${PDF_FONT}`; ctx.fillText("continued", M + 82, 64); }
+    ctx.fillStyle = "#666"; ctx.font = `400 10px ${PDF_FONT}`; ctx.textAlign = "right";
+    ctx.fillText(today, RX, 64); ctx.textAlign = "left";
+    pdfRule(ctx, M, 76, RX, 76, "#111", 1.5);
+
+    /* table head */
+    ctx.fillStyle = "#666"; ctx.font = `800 8px ${PDF_FONT}`;
+    ctx.fillText("#", M, 98);
+    ctx.fillText("SPEND", M + 30, 98);
+    ctx.textAlign = "right"; ctx.fillText("AMOUNT", RX, 98); ctx.textAlign = "left";
+    pdfRule(ctx, M, 104, RX, 104, "#bbb", 0.7);
+
+    /* rows */
+    page.rows.forEach((s, i) => {
+      const base = ROWS_TOP + i * ROW_H + 15;
+      ctx.fillStyle = "#888"; ctx.font = `400 9.5px ${PDF_FONT}`;
+      ctx.fillText(String(page.start + i + 1), M, base);
+      const amt = fmt(s.amount);
+      ctx.font = `600 10.5px ${PDF_FONT}`;
+      const amtW = ctx.measureText(amt).width;
+      let nameMax = RX - (M + 30) - amtW - 18;
+      if (s.later) nameMax -= 48;
+      ctx.fillStyle = "#111"; ctx.font = `600 10.5px ${PDF_FONT}`;
+      const name = pdfEllipsis(ctx, s.name, Math.max(60, nameMax));
+      ctx.fillText(name, M + 30, base);
+      if (s.later) {
+        const nw = ctx.measureText(name).width;
+        const tag = "LATER";
+        ctx.font = `800 6px ${PDF_FONT}`;
+        const tw = ctx.measureText(tag).width;
+        const px = M + 30 + nw + 7, py = base - 8.5, pw = tw + 9, ph = 10.5;
+        pdfRoundRect(ctx, px, py, pw, ph, 5.25);
+        ctx.strokeStyle = "#c4b5fd"; ctx.lineWidth = 0.7; ctx.stroke();
+        ctx.fillStyle = "#6d28d9"; ctx.textBaseline = "middle";
+        ctx.fillText(tag, px + 4.5, py + ph / 2 + 0.2);
+        ctx.textBaseline = "alphabetic";
+      }
+      ctx.textAlign = "right"; ctx.fillStyle = "#111"; ctx.font = `600 10.5px ${PDF_FONT}`;
+      ctx.fillText(amt, RX, base); ctx.textAlign = "left";
+      pdfRule(ctx, M, ROWS_TOP + (i + 1) * ROW_H, RX, ROWS_TOP + (i + 1) * ROW_H, "#e6e6e6", 0.6);
+    });
+    if (!page.rows.length && !page.totalsOnly && !sorted.length) {
+      ctx.fillStyle = "#888"; ctx.font = `400 10.5px ${PDF_FONT}`;
+      ctx.fillText("No spends yet", M + 30, ROWS_TOP + 15);
+    }
+
+    /* totals on the final page */
+    if (p === pages.length - 1) {
+      let y = page.totalsOnly ? 130 : ROWS_TOP + page.rows.length * ROW_H + 26;
+      pdfRule(ctx, LX, y - 10, RX, y - 10, "#111", 1.2);
+      const line = (label, value, color = "#111", bold = false) => {
+        const size = bold ? 13 : 10.5;
+        ctx.fillStyle = color; ctx.font = `400 ${size}px ${PDF_FONT}`;
+        ctx.textAlign = "left"; ctx.fillText(label, LX, y);
+        ctx.textAlign = "right"; ctx.font = `${bold ? 800 : 600} ${size}px ${PDF_FONT}`;
+        ctx.fillText(value, RX, y); ctx.textAlign = "left";
+        y += bold ? 26 : 20;
+      };
+      totals.forEach(([label, value, _b, color]) => { line(label, value, color); pdfRule(ctx, LX, y - 7, RX, y - 7, "#e6e6e6", 0.6); });
+      pdfRule(ctx, LX, y - 9, RX, y - 9, "#111", 1.4); y += 9;
+      line("Pending", fmt(spendPending()), "#111", true);
+    }
+
+    /* footer */
+    ctx.fillStyle = "#888"; ctx.font = `400 8px ${PDF_FONT}`; ctx.textAlign = "center";
+    ctx.fillText(`Expense Tracker \u00B7 ${sorted.length} spend${sorted.length === 1 ? "" : "s"} \u00B7 Page ${p + 1} of ${pages.length}`, PDF_W / 2, FOOT_Y);
+    ctx.textAlign = "left";
+
+    canvases.push(c);
+  });
+  return canvases;
+}
+function pdfFromJpegs(jpegs) {
+  const enc = new TextEncoder();
+  const parts = [], offsets = [];
+  let len = 0;
+  const put = x => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  put("%PDF-1.4\n");
+  offsets[1] = len;
+  put("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  offsets[2] = len;
+  put(`2 0 obj\n<< /Type /Pages /Kids [${jpegs.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] /Count ${jpegs.length} >>\nendobj\n`);
+  jpegs.forEach((jpg, i) => {
+    const page = 3 + i * 3, img = 4 + i * 3, cont = 5 + i * 3;
+    offsets[page] = len;
+    put(`${page} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_W} ${PDF_H}] /Resources << /XObject << /Im0 ${img} 0 R >> >> /Contents ${cont} 0 R >>\nendobj\n`);
+    offsets[img] = len;
+    put(`${img} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${Math.round(PDF_W * PDF_SCALE)} /Height ${Math.round(PDF_H * PDF_SCALE)} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`);
+    put(jpg);
+    put("\nendstream\nendobj\n");
+    const content = `q ${PDF_W} 0 0 ${PDF_H} 0 0 cm /Im0 Do Q\n`;
+    offsets[cont] = len;
+    put(`${cont} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);
+  });
+  const xref = len, count = 2 + jpegs.length * 3;
+  put(`xref\n0 ${count + 1}\n0000000000 65535 f \n`);
+  for (let i = 1; i <= count; i++) put(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
+  put(`trailer\n<< /Size ${count + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: "application/pdf" });
+}
+function dataUrlBytes(url) {
+  const b64 = url.slice(url.indexOf(",") + 1);
+  const bin = atob(b64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function savePdfBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
 function exportSpendsPdf() {
+  try {
+    const sorted = [...state.spends].sort(bySpendOrder);
+    const jpegs = renderSpendSheets(sorted).map(c => dataUrlBytes(c.toDataURL("image/jpeg", 0.92)));
+    const pdf = pdfFromJpegs(jpegs);
+    const d = new Date();
+    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const name = `spends-${stamp}.pdf`;
+    const file = new File([pdf], name, { type: "application/pdf" });
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isIOS && typeof navigator.share === "function" && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: "Spends" }).catch(err => {
+        if (err && err.name === "AbortError") return;
+        savePdfBlob(pdf, name); toast("PDF downloaded");
+      });
+    } else {
+      savePdfBlob(pdf, name);
+      toast("PDF downloaded");
+    }
+  } catch (err) {
+    console.warn("Fast PDF export failed, falling back to print", err);
+    printSpendsSheet();
+  }
+}
+
+/* fallback: the old print sheet + browser print dialog */
+function printSpendsSheet() {
   const sorted = [...state.spends].sort(bySpendOrder);
   const total = spendTotal(), paid = spendPaid(), pending = spendPending();
   const later = laterSpends();
